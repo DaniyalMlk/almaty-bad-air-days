@@ -1,6 +1,6 @@
 """Download the raw data for the project.
 
-PM2.5: daily averages from the US Embassy monitor in Almaty and in Astana, from OpenAQ.
+PM2.5: daily averages from the US Embassy network monitors in Almaty and Astana, from OpenAQ.
 Weather: daily values for Almaty from Open-Meteo.
 
 OpenAQ needs a free API key. Put it in an environment variable before running:
@@ -16,8 +16,8 @@ import requests
 OPENAQ = "https://api.openaq.org/v3"
 HEADERS = {"X-API-Key": os.environ.get("OPENAQ_API_KEY", "")}
 
-# OpenAQ location ids of the two embassy monitors
-LOCATIONS = {"almaty": 8876, "astana": 7094}
+# city center coordinates, used to find the monitors nearby
+CITIES = {"almaty": (43.24, 76.92), "astana": (51.13, 71.43)}
 
 WEATHER_URL = (
     "https://archive-api.open-meteo.com/v1/archive"
@@ -29,38 +29,47 @@ WEATHER_URL = (
 
 def get(path, **params):
     """Call the OpenAQ API and return the list of results."""
-    response = requests.get(f"{OPENAQ}{path}", headers=HEADERS, params=params, timeout=60)
-    response.raise_for_status()
-    return response.json()["results"]
+    r = requests.get(f"{OPENAQ}{path}", headers=HEADERS, params=params, timeout=60)
+    if r.status_code != 200:
+        raise SystemExit(f"{path} -> HTTP {r.status_code}: {r.text[:300]}")
+    return r.json()["results"]
 
 
-def daily_pm25(location_id):
-    """All daily PM2.5 averages for one monitor."""
-    # find the PM2.5 sensor at this location
-    location = get(f"/locations/{location_id}")[0]
-    sensor_id = [s["id"] for s in location["sensors"] if s["parameter"]["name"] == "pm25"][0]
-
+def daily_pm25(sensor_id):
+    """All daily averages for one sensor."""
     # the API returns up to 1,000 days per page, so keep asking until a page is empty
     rows, page = [], 1
     while True:
         batch = get(f"/sensors/{sensor_id}/days", limit=1000, page=page)
         if not batch:
             break
-        for day in batch:
+        for d in batch:
             rows.append({
-                "date": day["period"]["datetimeFrom"]["local"][:10],
-                "pm25": day["value"],
-                "hours_observed": (day.get("coverage") or {}).get("observedCount"),
+                "date": d["period"]["datetimeFrom"]["local"][:10],
+                "pm25": d["value"],
+                "hours_observed": (d.get("coverage") or {}).get("observedCount"),
             })
         page += 1
         time.sleep(1)  # stay under the rate limit
     return pd.DataFrame(rows)
 
 
+def save_city(name, lat, lon):
+    """Find the embassy monitor within 25 km of the city and save its daily PM2.5."""
+    for loc in get("/locations", coordinates=f"{lat},{lon}", radius=25000, limit=100):
+        # AirNow is the provider name OpenAQ uses for the US Embassy monitors
+        if (loc.get("provider") or {}).get("name") != "AirNow":
+            continue
+        for s in loc["sensors"]:
+            if s["parameter"]["name"] == "pm25":
+                df = daily_pm25(s["id"])
+                df.to_csv(f"data/{name}_pm25_daily.csv", index=False)
+                print(f"saved {name}: {len(df)} days from station {loc['id']}")
+
+
 if __name__ == "__main__":
-    for city, location_id in LOCATIONS.items():
-        daily_pm25(location_id).to_csv(f"data/{city}_pm25_daily.csv", index=False)
-        print("saved", city)
+    for name, (lat, lon) in CITIES.items():
+        save_city(name, lat, lon)
 
     # the weather file is saved exactly as Open-Meteo returns it
     with open("data/almaty_weather_daily.csv", "w") as f:

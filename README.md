@@ -66,4 +66,4 @@ export OPENAQ_API_KEY=your_key
 python src/get_data.py
 ```
 
-Tested with Python 3.13, pandas 3.0, numpy 2.5, matplotlib 3.11 and scikit-learn 1.9.
+Tested with Python 3.13 on pandas 2.2 and 3.0, and scikit-learn 1.6 and 1.9. The results are the same on both.
