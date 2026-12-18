@@ -1,69 +1,46 @@
 # Bad Air Days in Almaty
 
-**Can today's pollution and weather tell us if tomorrow's air will be unhealthy?**
+Daniyal Malik · Data Bootcamp, Fall 2026
 
-Daniyal Malik · Data Bootcamp, Fall 2026 · Final Project
+**Can I beat the guess that tomorrow's air will be like today's?**
 
-## The project
+[Read the report](notebooks/03_final_report.ipynb) · [Explore the data](notebooks/01_eda.ipynb) · [See the modeling](notebooks/02_modeling.ipynb)
 
-Almaty, Kazakhstan has some of the worst winter air in Central Asia. I built a model that predicts whether **tomorrow's** PM2.5 will be above the WHO daily limit of 15 µg/m³ (a "bad air day"), using only what is known **today**: recent PM2.5, today's weather, and the time of year.
+I used daily PM2.5 readings from one monitor in Almaty, Kazakhstan, to predict whether the following day's mean would exceed 15 µg/m³. I took that cutoff from the [WHO 24-hour guideline](https://www.ncbi.nlm.nih.gov/books/NBK574591/table/ch3.tab6/). The forecasts use completed daily readings, historical weather and the time of year.
 
-**Start with the write-up: [`notebooks/03_final_report.ipynb`](notebooks/03_final_report.ipynb)**
+## What happened in 2025?
 
-## Results
+The random forest had the highest accuracy in five rounds of time-ordered cross-validation. Here are the results for 312 forecasts made from January 1 through November 12, 2025.
 
-Tested on 312 days in 2025 that the models never saw:
+| Forecast | Accuracy | Precision | Recall | Missed bad days | False alarms |
+|---|---:|---:|---:|---:|---:|
+| Same as today | 78.2% | 78.9% | 78.9% | 34 | 34 |
+| Logistic regression | 80.8% | 85.8% | 75.2% | 40 | 20 |
+| Random forest | 81.4% | 84.1% | 78.9% | 34 | 24 |
 
-| Forecast | Accuracy | Precision | Recall |
-|---|---|---|---|
-| "Same as today" (baseline) | 78.2% | 78.9% | 78.9% |
-| Logistic regression | 80.8% | 85.8% | 75.2% |
-| **Random forest (final)** | **81.4%** | **84.1%** | **78.9%** |
+The forest got ten more forecasts right than the baseline. Both caught 127 of 161 bad days. The forest gave ten fewer false alarms.
 
-- The random forest beats the simple guess by 3 points (10 more correct days). The gain comes from fewer false alarms.
-- Recent pollution and the season do most of the work. Today's weather adds very little once those are known.
-- The model is weakest in spring and autumn, when the air can go either way.
+**Summer was the surprise.** The forest got 77 of 92 forecasts right without issuing a single warning. It missed all 15 bad days. The simple baseline caught seven. On [June 7](figures/june_forecasts.png), for example, PM2.5 reached 33.6 µg/m³ after two days above the cutoff. The baseline predicted a third bad day. The forest gave it a score of 0.404, below the 0.5 needed for a warning.
 
-![Accuracy by season](figures/accuracy_by_season.png)
+![Seasonal accuracy and recall for forecasts made in 2025](figures/accuracy_by_season.png)
 
-## What is in this repo
+In a follow-up check, a rule based only on the most common outcome for each month also got 254 forecasts right. It missed nine more bad days than the forest. The [daily predictions](results/forecasts.csv) show where they disagree.
 
-```
-notebooks/
-  01_eda.ipynb            explores the data
-  02_modeling.ipynb       trains and tests the models
-  03_final_report.ipynb   the full write-up (introduction, data, methods, results, conclusion)
-src/
-  features.py             cleaning and feature code shared by the notebooks
-  style.py                chart colors and settings
-  get_data.py             downloads the raw data
-data/                     the raw data files
-figures/                  charts saved by the notebooks
-results/                  result tables saved by the modeling notebook
-```
+## Data and code
 
-## Data
+- [OpenAQ daily means](https://docs.openaq.org/resources/measurements) from AirNow locations 8876 (Almaty) and 7094 (Astana). I used Astana only to compare data availability.
+- [Open-Meteo historical weather](https://open-meteo.com/en/docs/historical-weather-api) for Almaty from April 2020 to November 2025. These are archived daily estimates. A live warning would need a separate check on availability at the forecast hour.
+- [Feature code](src/features.py) handles cleaning, calendar alignment and the time split. [Style settings](src/style.py) are shared across figures. The notebooks write [charts](figures/) and [tables](results/).
 
-| File | Source |
-|---|---|
-| `data/almaty_pm25_daily.csv` | [OpenAQ](https://openaq.org), location 8876: daily PM2.5 from the US Embassy network monitor in Almaty, April 2020 to November 2025 |
-| `data/astana_pm25_daily.csv` | OpenAQ, location 7094: the same for Astana, used only to explain why I chose Almaty |
-| `data/almaty_weather_daily.csv` | [Open-Meteo](https://open-meteo.com) historical weather archive: daily temperature, precipitation and wind for Almaty |
+## Reproduce the analysis
 
-## How to run it
+From the repository root, run the following commands in a Python environment.
 
-```
-pip install -r requirements.txt
+```sh
+python -m pip install -r requirements.txt
 jupyter notebook
 ```
 
-Run the notebooks in order: `01_eda`, `02_modeling`, `03_final_report`. The data is already in the repo, so nothing needs to be downloaded.
+Run the notebooks from the notebooks folder in order, starting with 01, then 02, then 03. The saved report can also be opened directly. The analysis uses the CSV files already in the repository and requires no API key. These results use Python 3.12, pandas 2.2.3 and scikit-learn 1.8.0.
 
-To download the data again, get a free API key from OpenAQ and run:
-
-```
-export OPENAQ_API_KEY=your_key
-python src/get_data.py
-```
-
-Tested with Python 3.13 on pandas 2.2 and 3.0, and scikit-learn 1.6 and 1.9. The results are the same on both.
+The optional [download script](src/get_data.py) queries external services using an OPENAQ_API_KEY environment variable. Run it only in a separate copy if you want fresh data. It writes over the CSVs, and the returned dates and monitors can change. Use the committed snapshots to reproduce the numbers above.

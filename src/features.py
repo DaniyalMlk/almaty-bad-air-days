@@ -6,7 +6,7 @@ WHO_LIMIT = 15     # WHO 24-hour guideline for PM2.5, in micrograms per cubic me
 MIN_HOURS = 18     # a day needs at least this many hourly readings to count
 TEST_START = "2025-01-01"   # days from this date on are the test set
 
-# columns the models use. everything here is known by the end of "today"
+# Inputs are dated today or earlier. The archive does not give publication times.
 PM_FEATURES = ["pm25_today", "pm25_yesterday", "pm25_3day_avg", "pm25_7day_avg"]
 WEATHER_FEATURES = ["temp_mean", "temp_min", "wind_max", "rain"]
 SEASON_FEATURES = ["season_sin", "season_cos"]
@@ -59,14 +59,14 @@ def build_table(pm, weather):
     # keep only days where today, yesterday and tomorrow all have readings
     table = table.dropna()
 
-    # the answer: is tomorrow above the WHO limit?
+    # the answer: is tomorrow above the project cutoff?
     table["bad_tomorrow"] = (table["pm25_raw_tomorrow"] > WHO_LIMIT).astype(int)
     table["bad_today"] = (table["pm25_raw_today"] > WHO_LIMIT).astype(int)
     return table
 
 
 def split_by_time(table):
-    """Train on the earlier years, test on the last one."""
+    """Split by forecast date. The corresponding target is one calendar day later."""
     train = table[table.index < TEST_START]
     test = table[table.index >= TEST_START]
     return train, test
